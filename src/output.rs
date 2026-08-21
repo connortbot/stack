@@ -16,6 +16,10 @@ pub fn info(msg: &str) {
     println!("{} {}", "[INFO]".blue().bold(), msg);
 }
 
+pub fn command(msg: &str) {
+    println!("{} {}", "[CMD]".cyan().bold(), msg);
+}
+
 pub fn confirm(msg: &str) -> Result<(bool, bool), StackError> {
     println!("{}", format!("[CONFIRM] {} (y/n/c)", msg).yellow().bold());
     io::stdout().flush()?;

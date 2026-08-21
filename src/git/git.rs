@@ -1,9 +1,10 @@
 use crate::error::StackError;
 use std::process::{Command, Stdio};
 use std::io::{BufRead, BufReader};
-use crate::output::{error, warning};
+use crate::output::{error, warning, command};
 
 fn run_command(cmd: &str, args: &[&str]) -> Result<(), StackError> {
+    command(&format!("{} {}", cmd, args.join(" ")));
     let mut child = Command::new(cmd)
         .args(args)
         .stdout(Stdio::piped())
@@ -14,12 +15,12 @@ fn run_command(cmd: &str, args: &[&str]) -> Result<(), StackError> {
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
 
-    let mut error_message = String::new();
+    let mut stderr_lines: Vec<String> = Vec::new();
 
     let stdout_reader = BufReader::new(stdout);
     for line in stdout_reader.lines() {
         match line {
-            Ok(line) => println!("{}", line),
+            Ok(line) => command(&line),
             Err(e) => return Err(StackError::Git(format!("Failed to read git output: {}", e)))
         }
     }
@@ -28,9 +29,9 @@ fn run_command(cmd: &str, args: &[&str]) -> Result<(), StackError> {
     for line in stderr_reader.lines() {
         match line {
             Ok(line) => {
-                warning(&line);
-                error_message.push_str(&line);
-                error_message.push('\n');
+                if !line.trim().is_empty() {
+                    stderr_lines.push(line);
+                }
             }
             Err(e) => return Err(StackError::Git(format!("Failed to read git error output: {}", e)))
         }
@@ -40,10 +41,15 @@ fn run_command(cmd: &str, args: &[&str]) -> Result<(), StackError> {
         .map_err(|e| StackError::Git(format!("Failed to wait for git command: {}", e)))?;
 
     if !status.success() {
-        if error_message.is_empty() {
-            error_message = "Git command failed".to_string();
+        let error_message = stderr_lines.join("\n");
+        if error_message.trim().is_empty() {
+            return Err(StackError::Git("Git command failed".to_string()));
         }
         return Err(StackError::Git(error_message.trim().to_string()));
+    }
+
+    for line in &stderr_lines {
+        warning(line);
     }
 
     Ok(())
